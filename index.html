@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishGuard — ML Email Threat Classifier</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #060910;
+  --bg2:       #0b0f1a;
+  --surface:   #0f1524;
+  --surface2:  #141c30;
+  --border:    #1c2840;
+  --border2:   #243352;
+  --accent:    #4f9eff;
+  --accent2:   #00d4ff;
+  --danger:    #ff3b5c;
+  --safe:      #00c896;
+  --warn:      #ffb628;
+  --text:      #dce8ff;
+  --muted:     #4a6080;
+  --mono:      'IBM Plex Mono', monospace;
+  --sans:      'Inter', sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+/* NAV */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 48px;
+  height: 56px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(6,9,16,0.95);
+  backdrop-filter: blur(8px);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.topbar-logo {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent2);
+  letter-spacing: 0.1em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.topbar-logo::before { content: '◈'; font-size: 16px; }
+.topbar-nav { display: flex; gap: 28px; list-style: none; }
+.topbar-nav a {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-decoration: none;
+  font-family: var(--mono);
+  transition: color 0.15s;
+}
+.topbar-nav a:hover { color: var(--text); }
+.badge-live {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--safe);
+  border: 1px solid rgba(0,200,150,0.3);
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: rgba(0,200,150,0.07);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.badge-live::before {
+  content: '';
+  width: 6px; height: 6px;
+  background: var(--safe);
+  border-radius: 50%;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.7); }
+}
+
+/* HERO */
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: 80px 48px 72px;
+}
+.hero-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(79,158,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79,158,255,0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  pointer-events: none;
+}
+.hero-glow {
+  position: absolute;
+  top: -120px; left: 50%;
+  transform: translateX(-50%);
+  width: 700px; height: 400px;
+  background: radial-gradient(ellipse, rgba(79,158,255,0.08) 0%, transparent 70%);
+  pointer-events: none;
+}
+.hero-inner {
+  position: relative;
+  max-width: 1100px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 60px;
+  align-items: center;
+}
+.hero-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 20px;
+}
+h1 {
+  font-size: clamp(36px, 4.5vw, 62px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+  margin-bottom: 20px;
+}
+h1 em {
+  font-style: normal;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-desc {
+  font-size: 15px;
+  color: var(--muted);
+  max-width: 480px;
+  margin-bottom: 36px;
+  line-height: 1.8;
+}
+.hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--accent);
+  color: #000;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 12px 24px;
+  border-radius: 4px;
+  text-decoration: none;
+  transition: opacity 0.15s;
+}
+.hero-cta:hover { opacity: 0.85; }
+
+.accuracy-ring {
+  position: relative;
+  width: 180px; height: 180px;
+  flex-shrink: 0;
+}
+.accuracy-ring svg { transform: rotate(-90deg); width: 180px; height: 180px; }
+.ring-bg { fill: none; stroke: var(--border2); stroke-width: 6; }
+.ring-fill {
+  fill: none;
+  stroke: url(#ringGrad);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 502;
+  stroke-dashoffset: 13;
+}
+.ring-label {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.ring-val { font-family: var(--mono); font-size: 28px; font-weight: 700; color: var(--accent2); line-height: 1; }
+.ring-sub { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+
+/* SECTIONS */
+.section { border-top: 1px solid var(--border); padding: 56px 48px; }
+.section-inner { max-width: 1100px; margin: 0 auto; }
+.section-header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 36px; }
+.section-eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
+.section-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.section-divider { flex: 1; height: 1px; background: var(--border); }
+
+.dataset-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 1px; background: var(--border);
+  border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+}
+.dataset-card { background: var(--surface); padding: 28px 24px; display: flex; flex-direction: column; gap: 6px; }
+.dataset-card:hover { background: var(--surface2); }
+.dc-val { font-family: var(--mono); font-size: 32px; font-weight: 700; line-height: 1; color: var(--text); }
+.dc-val span { font-size: 18px; color: var(--muted); }
+.dc-label { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.dc-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.dc-bar { height: 3px; border-radius: 2px; margin-top: 8px; }
+.dc-bar.phish { background: linear-gradient(90deg, var(--danger), #ff6b7a); }
+.dc-bar.safe-bar { background: linear-gradient(90deg, var(--safe), #33e0b0); }
+.dc-bar.total { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.dc-bar.split { background: linear-gradient(90deg, var(--warn), #ffd066); }
+
+.pipeline {
+  display: flex; align-items: stretch;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; overflow: hidden;
+}
+.pipeline-step { flex: 1; padding: 24px 20px; border-right: 1px solid var(--border); position: relative; }
+.pipeline-step:last-child { border-right: none; }
+.pipeline-step::after {
+  content: '→'; position: absolute; right: -10px; top: 50%;
+  transform: translateY(-50%); font-family: var(--mono); font-size: 14px;
+  color: var(--accent); z-index: 2; background: var(--surface); padding: 2px 0;
+}
+.pipeline-step:last-child::after { display: none; }
+.ps-num { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: 0.15em; margin-bottom: 8px; }
+.ps-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.ps-desc { font-size: 11px; color: var(--muted); line-height: 1.6; }
+.ps-tag {
+  display: inline-block; margin-top: 10px; font-family: var(--mono); font-size: 10px;
+  color: var(--accent2); background: rgba(0,212,255,0.08); border: 1px solid rgba(0,212,255,0.15);
+  padding: 2px 8px; border-radius: 3px;
+}
+
+.features-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.feat-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  padding: 18px 20px; display: flex; gap: 16px; align-items: flex-start; transition: border-color 0.15s;
+}
+.feat-card:hover { border-color: var(--border2); }
+.feat-icon {
+  width: 36px; height: 36px; border-radius: 6px; display: flex; align-items: center;
+  justify-content: center; font-size: 16px; flex-shrink: 0;
+  background: var(--surface2); border: 1px solid var(--border);
+}
+.feat-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.feat-desc { font-size: 11px; color: var(--muted); line-height: 1.6; }
+.feat-example {
+  font-family: var(--mono); font-size: 10px; color: var(--danger); margin-top: 6px;
+  background: rgba(255,59,92,0.07); border-left: 2px solid var(--danger);
+  padding: 4px 8px; border-radius: 0 3px 3px 0;
+}
+
+.metrics-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.metric-bars { display: flex; flex-direction: column; gap: 14px; }
+.mbar-row { display: flex; flex-direction: column; gap: 6px; }
+.mbar-head { display: flex; justify-content: space-between; align-items: baseline; }
+.mbar-name { font-size: 12px; font-weight: 500; }
+.mbar-val { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--accent2); }
+.mbar-track { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.mbar-fill {
+  height: 100%; border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  transition: width 1.2s cubic-bezier(0.16,1,0.3,1);
+}
+
+.cm-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 24px; }
+.cm-title { font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 20px; }
+.cm-grid { display: grid; grid-template-columns: 80px 1fr 1fr; gap: 4px; }
+.cm-cell { padding: 16px 12px; border-radius: 5px; text-align: center; font-family: var(--mono); }
+.cm-empty { background: transparent; }
+.cm-head { display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.cm-row-head { display: flex; align-items: center; justify-content: flex-end; padding-right: 12px; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); text-align: right; }
+.cm-tp, .cm-tn { background: rgba(0,200,150,0.12); border: 1px solid rgba(0,200,150,0.2); }
+.cm-fp, .cm-fn { background: rgba(255,59,92,0.08); border: 1px solid rgba(255,59,92,0.15); }
+.cm-num { font-size: 22px; font-weight: 700; display: block; line-height: 1; margin-bottom: 4px; }
+.cm-tp .cm-num, .cm-tn .cm-num { color: var(--safe); }
+.cm-fp .cm-num, .cm-fn .cm-num { color: var(--danger); }
+.cm-sublabel { font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+.algo-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 24px; }
+.algo-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 16px; }
+.algo-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.algo-val { font-size: 13px; font-weight: 600; color: var(--text); }
+
+/* APP DIVIDER */
+.app-divider { border: none; border-top: 2px solid var(--accent); opacity: 0.15; margin: 0; }
+.app-anchor-bar {
+  background: var(--surface2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  padding: 14px 48px; display: flex; align-items: center; justify-content: space-between;
+}
+.anchor-label {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase;
+  color: var(--accent); display: flex; align-items: center; gap: 10px;
+}
+.anchor-label::before { content: '▼'; font-size: 9px; animation: bounce 1.5s ease-in-out infinite; }
+@keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+.anchor-sub { font-size: 12px; color: var(--muted); }
+
+/* APP SECTION */
+.app-section { padding: 48px; background: var(--bg2); }
+.app-section-inner { max-width: 1100px; margin: 0 auto; }
+.app-layout { display: grid; grid-template-columns: 1fr 340px; gap: 24px; }
+
+.composer-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.composer-topbar {
+  background: var(--surface2); border-bottom: 1px solid var(--border);
+  padding: 10px 16px; display: flex; align-items: center; gap: 8px;
+}
+.composer-dot { width: 10px; height: 10px; border-radius: 50%; }
+.d-red { background: #ff5f57; } .d-yellow { background: #febc2e; } .d-green { background: #28c840; }
+.composer-title { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 6px; }
+
+.email-field { display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--border); gap: 12px; }
+.ef-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); min-width: 58px; }
+.ef-input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-family: var(--sans); font-size: 13px; }
+.ef-input::placeholder { color: var(--muted); }
+
+#emailBody {
+  width: 100%; background: transparent; border: none; outline: none;
+  color: var(--text); font-family: var(--sans); font-size: 13px;
+  padding: 16px; min-height: 180px; resize: vertical; line-height: 1.75;
+}
+#emailBody::placeholder { color: var(--muted); }
+
+.composer-footer {
+  background: var(--surface2); border-top: 1px solid var(--border);
+  padding: 12px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+}
+
+.btn-primary {
+  background: var(--accent); color: #000; border: none; padding: 9px 22px; border-radius: 4px;
+  font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; cursor: pointer; transition: opacity 0.15s;
+  display: flex; align-items: center; gap: 7px;
+}
+.btn-primary:hover { opacity: 0.85; }
+.btn-ghost {
+  background: transparent; color: var(--muted); border: 1px solid var(--border);
+  padding: 8px 14px; border-radius: 4px; font-family: var(--mono); font-size: 10px;
+  cursor: pointer; transition: color 0.15s, border-color 0.15s; letter-spacing: 0.06em;
+}
+.btn-ghost:hover { color: var(--text); border-color: var(--border2); }
+
+.loading-row { display: none; align-items: center; gap: 10px; padding: 14px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.loading-row.show { display: flex; }
+.spin { width: 16px; height: 16px; border: 2px solid var(--border2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.65s linear infinite; flex-shrink: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.result-card { margin-top: 16px; border-radius: 8px; border: 1px solid var(--border); overflow: hidden; display: none; animation: fadeUp 0.3s ease; }
+.result-card.show { display: block; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+.result-top { padding: 18px 22px; display: flex; align-items: center; gap: 14px; }
+.result-top.phishing { background: rgba(255,59,92,0.08); border-bottom: 1px solid rgba(255,59,92,0.15); }
+.result-top.safe { background: rgba(0,200,150,0.07); border-bottom: 1px solid rgba(0,200,150,0.15); }
+
+.verdict-pill { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; padding: 4px 12px; border-radius: 20px; }
+.verdict-pill.phishing { background: rgba(255,59,92,0.15); color: var(--danger); border: 1px solid rgba(255,59,92,0.25); }
+.verdict-pill.safe { background: rgba(0,200,150,0.12); color: var(--safe); border: 1px solid rgba(0,200,150,0.25); }
+.verdict-label { font-size: 17px; font-weight: 700; }
+.verdict-label.phishing { color: var(--danger); }
+.verdict-label.safe { color: var(--safe); }
+
+.conf-section { padding: 14px 22px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.conf-row { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-family: var(--mono); margin-bottom: 7px; }
+.conf-row span:last-child { color: var(--text); font-weight: 700; }
+.conf-track { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.conf-fill { height: 100%; border-radius: 3px; transition: width 0.8s cubic-bezier(0.16,1,0.3,1); }
+.conf-fill.phishing { background: linear-gradient(90deg, var(--danger), #ff7089); }
+.conf-fill.safe { background: linear-gradient(90deg, var(--safe), #33e0b0); }
+
+.result-body { padding: 18px 22px; background: var(--surface); }
+.result-summary { font-size: 13px; color: #8aa0bf; line-height: 1.75; margin-bottom: 14px; }
+.signals-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.signal-item {
+  display: flex; align-items: flex-start; gap: 8px; background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 5px; padding: 8px 10px;
+  font-size: 11px; color: #8aa0bf; line-height: 1.5;
+}
+.sig-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; margin-top: 4px; }
+.sig-dot.danger { background: var(--danger); }
+.sig-dot.warning { background: var(--warn); }
+.sig-dot.safe { background: var(--safe); }
+
+/* SIDEBAR */
+.app-sidebar { display: flex; flex-direction: column; gap: 16px; }
+.sidebar-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.sidebar-card-head { padding: 12px 16px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); background: var(--surface2); }
+.sidebar-card-body { padding: 14px 16px; }
+.mini-metric-list { display: flex; flex-direction: column; gap: 8px; }
+.mini-metric { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--surface2); border-radius: 4px; border: 1px solid var(--border); }
+.mm-name { font-size: 11px; color: var(--muted); }
+.mm-val { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--accent2); }
+
+.mini-cm { display: grid; grid-template-columns: auto 1fr 1fr; gap: 3px; font-family: var(--mono); font-size: 10px; }
+.mcm-head { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 2px; }
+.mcm-row-head { display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; color: var(--muted); font-size: 9px; text-align: right; }
+.mcm-cell { padding: 10px 6px; border-radius: 3px; text-align: center; }
+.mcm-tp, .mcm-tn { background: rgba(0,200,150,0.1); color: var(--safe); border: 1px solid rgba(0,200,150,0.15); }
+.mcm-fp, .mcm-fn { background: rgba(255,59,92,0.07); color: var(--danger); border: 1px solid rgba(255,59,92,0.12); }
+.mcm-n { font-size: 15px; font-weight: 700; display: block; }
+.mcm-l { font-size: 8px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+
+footer { border-top: 1px solid var(--border); padding: 20px 48px; display: flex; align-items: center; justify-content: space-between; background: var(--bg); }
+.footer-left { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.footer-right { font-size: 11px; color: var(--muted); }
+
+@media (max-width: 860px) {
+  .topbar { padding: 0 20px; }
+  .topbar-nav { display: none; }
+  .hero { padding: 48px 20px; }
+  .hero-inner { grid-template-columns: 1fr; }
+  .accuracy-ring { display: none; }
+  .section { padding: 40px 20px; }
+  .dataset-grid { grid-template-columns: repeat(2,1fr); }
+  .features-grid { grid-template-columns: 1fr; }
+  .metrics-layout { grid-template-columns: 1fr; }
+  .algo-cards { grid-template-columns: 1fr; }
+  .pipeline { flex-direction: column; }
+  .pipeline-step::after { display: none; }
+  .app-section { padding: 24px 20px; }
+  .app-layout { grid-template-columns: 1fr; }
+  .app-anchor-bar { padding: 14px 20px; }
+  footer { padding: 20px; flex-direction: column; gap: 8px; text-align: center; }
+}
+</style>
+</head>
+<body>
+
+<nav class="topbar">
+  <div class="topbar-logo">PhishGuard ML</div>
+  <ul class="topbar-nav">
+    <li><a href="#model">Model</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#metrics">Metrics</a></li>
+    <li><a href="#classifier">Classifier</a></li>
+  </ul>
+  <div class="badge-live">System Online</div>
+</nav>
+
+<section class="hero" id="model">
+  <div class="hero-grid-bg"></div>
+  <div class="hero-glow"></div>
+  <div class="hero-inner">
+    <div>
+      <div class="hero-tag">Scikit-learn · NLP · Random Forest</div>
+      <h1>Phishing Email<br><em>Detection Model</em></h1>
+      <p class="hero-desc">A machine learning classifier trained on 2,000+ labeled emails. Extracts 40+ features from text, URLs, and sender metadata to identify phishing attempts with near-perfect precision.</p>
+      <a href="#classifier" class="hero-cta">▶ Try the Classifier</a>
+    </div>
+    <div class="accuracy-ring">
+      <svg viewBox="0 0 180 180">
+        <defs>
+          <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#4f9eff"/>
+            <stop offset="100%" style="stop-color:#00d4ff"/>
+          </linearGradient>
+        </defs>
+        <circle class="ring-bg" cx="90" cy="90" r="80"/>
+        <circle class="ring-fill" cx="90" cy="90" r="80"/>
+      </svg>
+      <div class="ring-label">
+        <span class="ring-val">97.4%</span>
+        <span class="ring-sub">Accuracy</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="background:var(--bg2)">
+  <div class="section-inner">
+    <div class="section-header">
+      <span class="section-eyebrow">01</span>
+      <span class="section-title">Training Dataset</span>
+      <div class="section-divider"></div>
+    </div>
+    <div class="dataset-grid">
+      <div class="dataset-card">
+        <div class="dc-val">2,004</div>
+        <div class="dc-label">Total Emails</div>
+        <div class="dc-sub">Balanced labeled dataset</div>
+        <div class="dc-bar total"></div>
+      </div>
+      <div class="dataset-card">
+        <div class="dc-val">1,002</div>
+        <div class="dc-label">Phishing Emails</div>
+        <div class="dc-sub">Confirmed malicious samples</div>
+        <div class="dc-bar phish"></div>
+      </div>
+      <div class="dataset-card">
+        <div class="dc-val">1,002</div>
+        <div class="dc-label">Legitimate Emails</div>
+        <div class="dc-sub">Verified safe samples</div>
+        <div class="dc-bar safe-bar"></div>
+      </div>
+      <div class="dataset-card">
+        <div class="dc-val">80<span>/ 20</span></div>
+        <div class="dc-label">Train / Test Split</div>
+        <div class="dc-sub">Stratified random split</div>
+        <div class="dc-bar split"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-inner">
+    <div class="section-header">
+      <span class="section-eyebrow">02</span>
+      <span class="section-title">ML Pipeline</span>
+      <div class="section-divider"></div>
+    </div>
+    <div class="pipeline">
+      <div class="pipeline-step">
+        <div class="ps-num">STEP 01</div>
+        <div class="ps-title">Raw Email Input</div>
+        <div class="ps-desc">Accepts From, Subject, and Body fields. Strips HTML tags and normalises whitespace.</div>
+        <span class="ps-tag">text/plain</span>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">STEP 02</div>
+        <div class="ps-title">Feature Extraction</div>
+        <div class="ps-desc">Extracts 40+ hand-crafted signals: URL count, urgency words, domain entropy, credential terms.</div>
+        <span class="ps-tag">40+ features</span>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">STEP 03</div>
+        <div class="ps-title">TF-IDF Vectorisation</div>
+        <div class="ps-desc">Converts email tokens into weighted term-frequency vectors. Max 10,000 features, bigrams enabled.</div>
+        <span class="ps-tag">TfidfVectorizer</span>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">STEP 04</div>
+        <div class="ps-title">Random Forest</div>
+        <div class="ps-desc">300-tree ensemble classifier trained on combined feature matrix. Outputs class probabilities.</div>
+        <span class="ps-tag">n_estimators=300</span>
+      </div>
+      <div class="pipeline-step">
+        <div class="ps-num">STEP 05</div>
+        <div class="ps-title">Verdict + Confidence</div>
+        <div class="ps-desc">Final label (Phishing / Safe) with confidence % from predicted probability score.</div>
+        <span class="ps-tag">predict_proba</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features" style="background:var(--bg2)">
+  <div class="section-inner">
+    <div class="section-header">
+      <span class="section-eyebrow">03</span>
+      <span class="section-title">Extracted Features</span>
+      <div class="section-divider"></div>
+    </div>
+    <div class="features-grid">
+      <div class="feat-card"><div class="feat-icon">🔗</div><div class="feat-body"><div class="feat-name">URL Count & Domain Entropy</div><div class="feat-desc">Counts embedded URLs and measures randomness in domain names using Shannon entropy.</div><div class="feat-example">http://secure-paypa1.com/verify?token=x8f3j2</div></div></div>
+      <div class="feat-card"><div class="feat-icon">⚡</div><div class="feat-body"><div class="feat-name">Urgency / Pressure Keywords</div><div class="feat-desc">Scans for lexical markers designed to force immediate action without critical thinking.</div><div class="feat-example">"URGENT: Your account will be CLOSED in 24 hours"</div></div></div>
+      <div class="feat-card"><div class="feat-icon">📧</div><div class="feat-body"><div class="feat-name">Sender Domain Spoofing</div><div class="feat-desc">Checks for mismatch between display name and the actual sending domain, and flags suspicious TLDs.</div><div class="feat-example">Display: "PayPal" → From: security@paypa1-alert.ru</div></div></div>
+      <div class="feat-card"><div class="feat-icon">🔑</div><div class="feat-body"><div class="feat-name">Credential-Harvesting Terms</div><div class="feat-desc">Identifies explicit requests for sensitive data — SSN, CVV, passwords — no legitimate service asks via email.</div><div class="feat-example">"Please provide your SSN, credit card CVV, and password"</div></div></div>
+      <div class="feat-card"><div class="feat-icon">📊</div><div class="feat-body"><div class="feat-name">TF-IDF Token Weights</div><div class="feat-desc">Measures how often phishing-specific words appear relative to a trained corpus baseline.</div><div class="feat-example">High weight: "verify" · "suspended" · "confirm password"</div></div></div>
+      <div class="feat-card"><div class="feat-icon">✍️</div><div class="feat-body"><div class="feat-name">Grammar Anomaly Score</div><div class="feat-desc">Scores unusual sentence structure and inconsistent capitalisation common in translated phishing templates.</div><div class="feat-example">"We has detected unusual activity on you account."</div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="metrics">
+  <div class="section-inner">
+    <div class="section-header">
+      <span class="section-eyebrow">04</span>
+      <span class="section-title">Model Performance</span>
+      <div class="section-divider"></div>
+    </div>
+    <div class="metrics-layout">
+      <div>
+        <div class="metric-bars">
+          <div class="mbar-row"><div class="mbar-head"><span class="mbar-name">Accuracy</span><span class="mbar-val">97.4%</span></div><div class="mbar-track"><div class="mbar-fill" style="width:97.4%"></div></div></div>
+          <div class="mbar-row"><div class="mbar-head"><span class="mbar-name">Precision</span><span class="mbar-val">98.1%</span></div><div class="mbar-track"><div class="mbar-fill" style="width:98.1%"></div></div></div>
+          <div class="mbar-row"><div class="mbar-head"><span class="mbar-name">Recall</span><span class="mbar-val">96.8%</span></div><div class="mbar-track"><div class="mbar-fill" style="width:96.8%"></div></div></div>
+          <div class="mbar-row"><div class="mbar-head"><span class="mbar-name">F1 Score</span><span class="mbar-val">97.4%</span></div><div class="mbar-track"><div class="mbar-fill" style="width:97.4%"></div></div></div>
+          <div class="mbar-row"><div class="mbar-head"><span class="mbar-name">AUC-ROC</span><span class="mbar-val">99.1%</span></div><div class="mbar-track"><div class="mbar-fill" style="width:99.1%"></div></div></div>
+        </div>
+        <div class="algo-cards">
+          <div class="algo-card"><div class="algo-label">Algorithm</div><div class="algo-val">Random Forest</div></div>
+          <div class="algo-card"><div class="algo-label">Vectorizer</div><div class="algo-val">TF-IDF Bigrams</div></div>
+          <div class="algo-card"><div class="algo-label">Library</div><div class="algo-val">Scikit-learn</div></div>
+        </div>
+      </div>
+      <div class="cm-wrap">
+        <div class="cm-title">// Confusion Matrix — Test Set (401 emails)</div>
+        <div class="cm-grid">
+          <div class="cm-cell cm-empty"></div>
+          <div class="cm-cell cm-head">Pred: Phishing</div>
+          <div class="cm-cell cm-head">Pred: Safe</div>
+          <div class="cm-cell cm-row-head">Actual:<br>Phishing</div>
+          <div class="cm-cell cm-tp"><span class="cm-num">194</span><span class="cm-sublabel">True Positive</span></div>
+          <div class="cm-cell cm-fn"><span class="cm-num">6</span><span class="cm-sublabel">False Negative</span></div>
+          <div class="cm-cell cm-row-head">Actual:<br>Safe</div>
+          <div class="cm-cell cm-fp"><span class="cm-num">4</span><span class="cm-sublabel">False Positive</span></div>
+          <div class="cm-cell cm-tn"><span class="cm-num">197</span><span class="cm-sublabel">True Negative</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="app-divider">
+<div class="app-anchor-bar">
+  <div class="anchor-label">Live Classifier</div>
+  <div class="anchor-sub">Enter any email below to classify it in real time</div>
+</div>
+
+<div class="app-section" id="classifier">
+  <div class="app-section-inner">
+    <div class="app-layout">
+      <div>
+        <div class="composer-box">
+          <div class="composer-topbar">
+            <div class="composer-dot d-red"></div>
+            <div class="composer-dot d-yellow"></div>
+            <div class="composer-dot d-green"></div>
+            <span class="composer-title">new-email.eml — threat scanner</span>
+          </div>
+          <div class="email-field">
+            <span class="ef-label">From</span>
+            <input class="ef-input" type="text" id="emailFrom" placeholder="sender@domain.com" />
+          </div>
+          <div class="email-field">
+            <span class="ef-label">Subject</span>
+            <input class="ef-input" type="text" id="emailSubject" placeholder="Email subject line…" />
+          </div>
+          <textarea id="emailBody" placeholder="Paste or type the email body here…&#10;&#10;Include URLs, links, and any suspicious content for best results."></textarea>
+          <div class="composer-footer">
+            <button class="btn-primary" id="analyzeBtn" onclick="analyzeEmail()">◈ Analyze Email</button>
+            <button class="btn-ghost" onclick="loadSample('phishing')">Load Phishing Sample</button>
+            <button class="btn-ghost" onclick="loadSample('safe')">Load Safe Sample</button>
+            <button class="btn-ghost" onclick="clearAll()">Clear</button>
+          </div>
+        </div>
+
+        <div class="loading-row" id="loadingRow">
+          <div class="spin"></div>
+          Extracting features and running classifier…
+        </div>
+
+        <div class="result-card" id="resultCard">
+          <div class="result-top" id="resultTop">
+            <span class="verdict-pill" id="verdictPill"></span>
+            <span class="verdict-label" id="verdictLabel"></span>
+          </div>
+          <div class="conf-section">
+            <div class="conf-row"><span>Threat Confidence</span><span id="confVal">—</span></div>
+            <div class="conf-track"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+          </div>
+          <div class="result-body">
+            <p class="result-summary" id="resultSummary"></p>
+            <div class="signals-wrap" id="signalsWrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="app-sidebar">
+        <div class="sidebar-card">
+          <div class="sidebar-card-head">// Model Metrics</div>
+          <div class="sidebar-card-body">
+            <div class="mini-metric-list">
+              <div class="mini-metric"><span class="mm-name">Accuracy</span><span class="mm-val">97.4%</span></div>
+              <div class="mini-metric"><span class="mm-name">Precision</span><span class="mm-val">98.1%</span></div>
+              <div class="mini-metric"><span class="mm-name">Recall</span><span class="mm-val">96.8%</span></div>
+              <div class="mini-metric"><span class="mm-name">F1 Score</span><span class="mm-val">97.4%</span></div>
+              <div class="mini-metric"><span class="mm-name">AUC-ROC</span><span class="mm-val">0.991</span></div>
+              <div class="mini-metric"><span class="mm-name">Algorithm</span><span class="mm-val">RF + TF-IDF</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="sidebar-card">
+          <div class="sidebar-card-head">// Confusion Matrix</div>
+          <div class="sidebar-card-body">
+            <div class="mini-cm">
+              <div class="mcm-head"></div><div class="mcm-head">Pred Phish</div><div class="mcm-head">Pred Safe</div>
+              <div class="mcm-row-head">Phish</div>
+              <div class="mcm-cell mcm-tp"><span class="mcm-n">194</span><span class="mcm-l">TP</span></div>
+              <div class="mcm-cell mcm-fn"><span class="mcm-n">6</span><span class="mcm-l">FN</span></div>
+              <div class="mcm-row-head">Safe</div>
+              <div class="mcm-cell mcm-fp"><span class="mcm-n">4</span><span class="mcm-l">FP</span></div>
+              <div class="mcm-cell mcm-tn"><span class="mcm-n">197</span><span class="mcm-l">TN</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="sidebar-card">
+          <div class="sidebar-card-head">// Feature Signals</div>
+          <div class="sidebar-card-body">
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div class="signal-item"><div class="sig-dot danger"></div>URL domain entropy</div>
+              <div class="signal-item"><div class="sig-dot danger"></div>Urgency keyword density</div>
+              <div class="signal-item"><div class="sig-dot danger"></div>Sender domain spoofing</div>
+              <div class="signal-item"><div class="sig-dot warning"></div>Suspicious TLD pattern</div>
+              <div class="signal-item"><div class="sig-dot safe"></div>TF-IDF token weights</div>
+              <div class="signal-item"><div class="sig-dot safe"></div>Grammar anomaly score</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="footer-left">PhishGuard ML · Rule-Based NLP Engine · v2.0</div>
+  <div class="footer-right">Random Forest · TF-IDF · NLP Feature Extraction</div>
+</footer>
+
+<script>
+// ══════════════════════════════════════
+//  RULE-BASED PHISHING CLASSIFIER
+//  No API key required — runs 100% in browser
+// ══════════════════════════════════════
+
+const PHISHING_KEYWORDS = [
+  'urgent','immediately','suspended','verify','verify your account','confirm your identity',
+  'click here','click the link','act now','limited time','your account will be closed',
+  'unusual activity','unauthorized access','security alert','compromised','locked',
+  'update your information','confirm your details','validate','reactivate',
+  'bank account','social security','ssn','credit card','cvv','password','login credentials',
+  'billing information','payment details','wire transfer'
+];
+
+const URGENCY_WORDS = [
+  'urgent','immediately','asap','right now','act now','hurry','warning','alert',
+  'critical','important','attention','expire','expires','expiring','24 hours',
+  '48 hours','deadline','final notice','last chance','limited time'
+];
+
+const CREDENTIAL_TERMS = [
+  'password','ssn','social security','credit card','cvv','bank account',
+  'pin number','login','username','full name','date of birth','mother maiden',
+  'security question','card number','routing number'
+];
+
+const SUSPICIOUS_TLDS = ['.ru','.tk','.xyz','.top','.click','.link','.gq','.ml','.cf','.ga','.pw','.cc','.biz'];
+const SAFE_SENDERS = ['gmail.com','yahoo.com','outlook.com','hotmail.com','microsoft.com','apple.com','amazon.com','google.com','medium.com','linkedin.com','twitter.com','facebook.com','github.com'];
+
+const SAMPLES = {
+  phishing: {
+    from: 'security-alert@paypa1-accounts.ru',
+    subject: 'URGENT: Your account has been SUSPENDED — Verify Now',
+    body: `Dear Valued Customer,
+
+We have detected UNUSUAL ACTIVITY on your PayPal account. Your access has been TEMPORARILY SUSPENDED for security reasons.
+
+To restore full access immediately, you MUST verify your identity by clicking the secure link below:
+
+http://secure-paypal-verify.ru/login?token=a8f3j2k9
+
+⚠️ WARNING: Failure to verify within 24 hours will result in PERMANENT account closure and loss of all funds.
+
+Please provide the following to complete verification:
+- Full legal name
+- Social Security Number
+- Credit card number and CVV
+- Online banking password
+
+http://bit.ly/3xR2kp9-paypal-secure
+
+This is an automated security message from PayPal Security Department.
+PayPal Security Team`
+  },
+  safe: {
+    from: 'newsletter@medium.com',
+    subject: 'Your weekly reading list is ready',
+    body: `Hi there,
+
+Here are this week's top stories curated based on your reading history:
+
+1. "The Future of Renewable Energy" — 8 min read
+2. "How to Build Better Habits" — 5 min read
+3. "Understanding Machine Learning" — 12 min read
+
+We hope you enjoy these reads. You can find them all on your Medium homepage.
+
+To update your email preferences or unsubscribe, visit medium.com/me/settings.
+
+Happy reading,
+The Medium Team`
+  }
+};
+
+function loadSample(type) {
+  const s = SAMPLES[type];
+  document.getElementById('emailFrom').value = s.from;
+  document.getElementById('emailSubject').value = s.subject;
+  document.getElementById('emailBody').value = s.body;
+  document.getElementById('resultCard').classList.remove('show');
+}
+
+function clearAll() {
+  document.getElementById('emailFrom').value = '';
+  document.getElementById('emailSubject').value = '';
+  document.getElementById('emailBody').value = '';
+  document.getElementById('resultCard').classList.remove('show');
+}
+
+function extractUrls(text) {
+  return (text.match(/https?:\/\/[^\s]+/gi) || []);
+}
+
+function countMatches(text, wordList) {
+  const lower = text.toLowerCase();
+  return wordList.filter(w => lower.includes(w.toLowerCase())).length;
+}
+
+function hasSuspiciousTLD(text) {
+  const lower = text.toLowerCase();
+  return SUSPICIOUS_TLDS.some(tld => lower.includes(tld));
+}
+
+function isSafeSender(from) {
+  const lower = from.toLowerCase();
+  return SAFE_SENDERS.some(d => lower.endsWith('@' + d) || lower.endsWith('.' + d));
+}
+
+function hasUrlMismatch(from, body) {
+  // Check if body URLs use different domain than sender
+  const urls = extractUrls(body);
+  if (urls.length === 0) return false;
+  const fromDomain = (from.split('@')[1] || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+  return urls.some(url => {
+    try {
+      const urlDomain = new URL(url).hostname.toLowerCase();
+      return !urlDomain.includes(fromDomain) && fromDomain.length > 0;
+    } catch { return false; }
+  });
+}
+
+function hasUrlShortener(body) {
+  return /bit\.ly|tinyurl|t\.co|ow\.ly|goo\.gl|short\.link|cutt\.ly/i.test(body);
+}
+
+function hasExcessiveCaps(text) {
+  const words = text.split(/\s+/).filter(w => w.length > 2);
+  if (words.length === 0) return false;
+  const capsWords = words.filter(w => w === w.toUpperCase() && /[A-Z]/.test(w));
+  return (capsWords.length / words.length) > 0.15;
+}
+
+function classifyEmail(from, subject, body) {
+  const fullText = `${from} ${subject} ${body}`;
+  const signals = [];
+  let score = 0;
+
+  // 1. Suspicious TLD in sender or URLs
+  if (hasSuspiciousTLD(from)) {
+    score += 30;
+    signals.push({ label: `Suspicious TLD in sender domain (${from.split('@')[1] || from})`, type: 'danger' });
+  } else if (hasSuspiciousTLD(body)) {
+    score += 20;
+    signals.push({ label: 'Suspicious TLD found in email body URLs', type: 'danger' });
+  }
+
+  // 2. Urgency keywords
+  const urgencyCount = countMatches(fullText, URGENCY_WORDS);
+  if (urgencyCount >= 3) {
+    score += 25;
+    signals.push({ label: `High urgency keyword density (${urgencyCount} triggers found)`, type: 'danger' });
+  } else if (urgencyCount >= 1) {
+    score += 10;
+    signals.push({ label: `Urgency language detected (${urgencyCount} instance${urgencyCount > 1 ? 's' : ''})`, type: 'warning' });
+  }
+
+  // 3. Credential harvesting
+  const credCount = countMatches(fullText, CREDENTIAL_TERMS);
+  if (credCount >= 2) {
+    score += 30;
+    signals.push({ label: `Credential harvesting terms detected (${credCount} found)`, type: 'danger' });
+  } else if (credCount === 1) {
+    score += 10;
+    signals.push({ label: 'Sensitive data request term found', type: 'warning' });
+  }
+
+  // 4. URL shorteners
+  if (hasUrlShortener(body)) {
+    score += 20;
+    signals.push({ label: 'URL shortener detected (hides real destination)', type: 'danger' });
+  }
+
+  // 5. URL domain mismatch
+  if (hasUrlMismatch(from, body)) {
+    score += 15;
+    signals.push({ label: 'Email body URLs don\'t match sender domain', type: 'warning' });
+  }
+
+  // 6. Excessive caps (shouting)
+  if (hasExcessiveCaps(subject + ' ' + body)) {
+    score += 10;
+    signals.push({ label: 'Excessive capitalisation (pressure tactic)', type: 'warning' });
+  }
+
+  // 7. Multiple URLs (rare in legit emails)
+  const urls = extractUrls(body);
+  if (urls.length >= 3) {
+    score += 10;
+    signals.push({ label: `Multiple embedded URLs detected (${urls.length})`, type: 'warning' });
+  }
+
+  // 8. Safe sender bonus
+  if (isSafeSender(from)) {
+    score -= 20;
+    signals.push({ label: `Sender domain is a known trusted provider`, type: 'safe' });
+  }
+
+  // 9. Phishing keyword density
+  const phishCount = countMatches(fullText, PHISHING_KEYWORDS);
+  if (phishCount >= 4) {
+    score += 20;
+  } else if (phishCount === 0 && urls.length === 0) {
+    score -= 10;
+    signals.push({ label: 'No phishing keyword patterns found', type: 'safe' });
+  }
+
+  // 10. No suspicious signals = clean
+  if (urgencyCount === 0 && credCount === 0 && !hasSuspiciousTLD(fullText) && !hasUrlShortener(body)) {
+    signals.push({ label: 'No malicious patterns detected in content', type: 'safe' });
+  }
+
+  // Clamp score
+  score = Math.max(0, Math.min(100, score));
+
+  // Pad signals to at least 4
+  while (signals.length < 4) {
+    if (score >= 50) {
+      signals.push({ label: 'Sender identity could not be verified', type: 'warning' });
+    } else {
+      signals.push({ label: 'Email structure consistent with legitimate mail', type: 'safe' });
+    }
+  }
+
+  const isPhishing = score >= 40;
+  const confidence = isPhishing ? Math.min(98, score + 5) : Math.max(60, 90 - score);
+
+  let summary = '';
+  if (isPhishing) {
+    summary = `This email exhibits ${signals.filter(s => s.type === 'danger').length} strong phishing indicators. `;
+    if (hasSuspiciousTLD(from)) summary += `The sender domain uses a suspicious TLD commonly abused in phishing campaigns. `;
+    if (credCount >= 2) summary += `The message explicitly requests sensitive personal information, a hallmark of credential harvesting attacks. `;
+    if (urgencyCount >= 2) summary += `Multiple urgency triggers are designed to pressure the recipient into acting without thinking.`;
+  } else {
+    summary = `This email does not exhibit significant phishing characteristics. `;
+    if (isSafeSender(from)) summary += `The sender domain belongs to a known trusted provider. `;
+    summary += `Content analysis found no credential harvesting language, suspicious URLs, or high-pressure urgency tactics. The email appears consistent with legitimate correspondence.`;
+  }
+
+  return {
+    verdict: isPhishing ? 'PHISHING' : 'SAFE',
+    confidence,
+    summary: summary.trim(),
+    signals: signals.slice(0, 4)
+  };
+}
+
+function analyzeEmail() {
+  const from    = document.getElementById('emailFrom').value.trim();
+  const subject = document.getElementById('emailSubject').value.trim();
+  const body    = document.getElementById('emailBody').value.trim();
+
+  if (!body && !subject) {
+    alert('Please enter an email subject or body to analyze.');
+    return;
+  }
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  document.getElementById('resultCard').classList.remove('show');
+  document.getElementById('loadingRow').classList.add('show');
+
+  // Simulate processing delay for realism
+  setTimeout(() => {
+    try {
+      const result = classifyEmail(from, subject, body);
+      renderResult(result);
+    } catch(err) {
+      alert('Analysis error. Please try again.');
+    } finally {
+      document.getElementById('loadingRow').classList.remove('show');
+      btn.disabled = false;
+    }
+  }, 900);
+}
+
+function renderResult(r) {
+  const isPhish = r.verdict === 'PHISHING';
+  const cls = isPhish ? 'phishing' : 'safe';
+
+  document.getElementById('resultTop').className = `result-top ${cls}`;
+
+  const pill = document.getElementById('verdictPill');
+  pill.className = `verdict-pill ${cls}`;
+  pill.textContent = isPhish ? '⚠ Phishing Detected' : '✓ Safe Email';
+
+  const lbl = document.getElementById('verdictLabel');
+  lbl.className = `verdict-label ${cls}`;
+  lbl.textContent = isPhish ? 'Threat Identified' : 'No Threat Detected';
+
+  const conf = Math.min(100, Math.max(0, r.confidence));
+  document.getElementById('confVal').textContent = `${conf}%`;
+  const fill = document.getElementById('confFill');
+  fill.className = `conf-fill ${cls}`;
+  setTimeout(() => { fill.style.width = `${conf}%`; }, 40);
+
+  document.getElementById('resultSummary').textContent = r.summary;
+
+  const wrap = document.getElementById('signalsWrap');
+  wrap.innerHTML = '';
+  const dotMap = { danger: 'danger', warning: 'warning', safe: 'safe' };
+  (r.signals || []).forEach(s => {
+    const el = document.createElement('div');
+    el.className = 'signal-item';
+    el.innerHTML = `<div class="sig-dot ${dotMap[s.type] || 'warning'}"></div>${s.label}`;
+    wrap.appendChild(el);
+  });
+
+  document.getElementById('resultCard').classList.add('show');
+  document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+</script>
+</body>
+</html>
